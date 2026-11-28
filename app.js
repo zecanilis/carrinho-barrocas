@@ -406,7 +406,7 @@ function analisarImport(txt) {
   if (cN < 0 || cP < 0) throw new Error('Não encontrei as colunas Nome e Preço.');
   const secs = [...SECCOES, 'Outros'];
   const porNome = new Map(Object.values(S.products).map(p => [norm(p.name), p]));
-  const alt = [], novos = [], erros = [];
+  const alt = [], novos = [], erros = [], vistos = new Set();
   rows.slice(1).forEach((r, k) => {
     const nome = (r[cN] || '').trim(); if (!nome) return;
     const preco = numPreco(r[cP]);
@@ -416,6 +416,7 @@ function analisarImport(txt) {
     const p = (cC >= 0 && S.products[(r[cC] || '').trim()]) || porNome.get(norm(nome));
     if (Number.isNaN(preco)) { erros.push(`Linha ${k + 2}: preço inválido (${esc(r[cP] || 'vazio')})`); return; }
     if (p) {
+      vistos.add(p.id);
       const d = {};
       if (nome !== p.name) d.name = nome;
       if (Math.abs(preco - (p.price || 0)) > 0.004) d.price = Math.round(preco * 100) / 100;
@@ -424,26 +425,36 @@ function analisarImport(txt) {
       if (Object.keys(d).length) alt.push({ p, d });
     } else novos.push({ name: nome, price: Math.round(preco * 100) / 100, section: sec || 'Outros', unit: un || 'un', receipt: '' });
   });
-  return { alt, novos, erros };
+  const apagar = Object.values(S.products).filter(p => !vistos.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  return { alt, novos, erros, apagar, modo: 'adicional' };
 }
 function sheetImport(res) {
   importPend = res;
   const { alt, novos, erros } = res;
   const nP = alt.filter(a => 'price' in a.d).length, nN = alt.filter(a => 'name' in a.d).length, nO = alt.filter(a => 'section' in a.d || 'unit' in a.d).length;
   const ex = [...alt.slice(0, 8).map(({ p, d }) => `<li><b>${esc(d.name || p.name)}</b>${d.price !== undefined ? ` · ${eur(p.price)} → ${eur(d.price)}` : ''}${d.name ? ` · antes “${esc(p.name)}”` : ''}${d.section ? ` · ${esc(d.section)}` : ''}</li>`), ...novos.slice(0, 4).map(n => `<li><b>${esc(n.name)}</b> · novo · ${eur(n.price)}</li>`)].join('');
-  const nada = !alt.length && !novos.length;
-  abrirSheet(`<div class="stack"><h2>Importar</h2>
+  const apagar = res.apagar || [];
+  const nada = !alt.length && !novos.length && (res.modo !== 'completa' || !apagar.length);
+  const modos = [['adicional', 'Adicional', 'Altera e acrescenta. Não apaga nada.'], ['completa', 'Completa', apagar.length ? `Apaga ${apagar.length} ${apagar.length === 1 ? 'produto' : 'produtos'} que não ${apagar.length === 1 ? 'está' : 'estão'} no ficheiro.` : 'Todos os produtos da base estão no ficheiro.']];
+  const blocoModo = `<div class="origens">${modos.map(([v, n, s]) => `<label class="origem"><input type="radio" name="impmodo" value="${v}" data-act="imp-modo" ${res.modo === v ? 'checked' : ''}><span class="grow"><span class="b7">${n}</span><br><small class="muted">${s}</small></span></label>`).join('')}</div>`;
+  const blocoApagar = res.modo === 'completa' && apagar.length ? `<div class="stack0"><span class="small b7" style="color:var(--red)">A apagar (${apagar.length})</span><ul class="implist">${apagar.slice(0, 12).map(p => `<li>${esc(p.name)} <small class="muted">· ${esc(p.section)}</small></li>`).join('')}</ul>${apagar.length > 12 ? `<p class="small muted">… e mais ${apagar.length - 12}.</p>` : ''}</div>` : '';
+  abrirSheet(`<div class="stack"><h2>Importar</h2>${blocoModo}
     ${nada ? '<p>O ficheiro é igual à base. Não há nada para mudar.</p>' : `<div class="impres">${nP ? `<span><b>${nP}</b> ${nP === 1 ? 'preço alterado' : 'preços alterados'}</span>` : ''}${nN ? `<span><b>${nN}</b> ${nN === 1 ? 'nome mudado' : 'nomes mudados'}</span>` : ''}${nO ? `<span><b>${nO}</b> ${nO === 1 ? 'secção ou unidade' : 'secções ou unidades'}</span>` : ''}${novos.length ? `<span><b>${novos.length}</b> ${novos.length === 1 ? 'produto novo' : 'produtos novos'}</span>` : ''}</div>
     <ul class="implist">${ex}</ul>${alt.length + novos.length > 12 ? `<p class="small muted">… e mais ${alt.length + novos.length - 12}.</p>` : ''}`}
     ${erros.length ? `<p class="small" style="color:var(--red)">${erros.slice(0, 3).join('<br>')}${erros.length > 3 ? `<br>… e mais ${erros.length - 3} linhas ignoradas.` : ''}</p>` : ''}
-    ${nada ? '' : '<button class="btn" data-act="aplicar-import">Aplicar alterações</button>'}</div>`);
+    ${blocoApagar}
+    ${nada ? '' : `<button class="btn" data-act="aplicar-import">${res.modo === 'completa' && apagar.length ? 'Apagar e importar' : 'Aplicar alterações'}</button>`}</div>`);
 }
 async function aplicarImport() {
-  const r = importPend; if (!r) return; importPend = null;
+  const r = importPend; if (!r) return;
+  const del = r.modo === 'completa' ? (r.apagar || []) : [];
+  if (del.length && !(await confirmar({ titulo: 'Importação completa', texto: `Vão ser apagados ${del.length} ${del.length === 1 ? 'produto' : 'produtos'} que não estão no ficheiro. Também saem das listas.`, botao: 'Apagar e importar' }))) { sheetImport(r); return; }
+  importPend = null;
   fecharSheet(); toast('A importar…');
+  for (const p of del) await store.deleteProduct(p.id);
   for (const { p, d } of r.alt) await store.updateProduct(p.id, d);
   for (const n of r.novos) await store.addProduct(n);
-  toast(`Base atualizada: ${r.alt.length} alterados, ${r.novos.length} novos.`);
+  toast(`Base atualizada: ${r.alt.length} alterados, ${r.novos.length} novos${del.length ? `, ${del.length} apagados` : ''}.`);
 }
 function escolherFicheiro() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv,text/plain';
@@ -599,6 +610,7 @@ document.addEventListener('click', async (e) => {
       case 'exportar-csv': exportarCSV(); break;
       case 'importar-csv': fecharSheet(); escolherFicheiro(); break;
       case 'aplicar-import': await aplicarImport(); break;
+      case 'imp-modo': if (importPend) { importPend.modo = b.value; sheetImport(importPend); } break;
       case 'escolher-sec': sheetSeccoes(b.dataset.k); break;
       case 'pick-sec': { if (b.dataset.k === 'add') ui.sec = b.dataset.s; else ui.psec = b.dataset.s; fecharSheet(); render(); window.scrollTo(0, 0); break; }
       case 'toggle-sec': { const s = b.dataset.s; if (ui.fechadas.has(s)) ui.fechadas.delete(s); else ui.fechadas.add(s); render(); break; }
