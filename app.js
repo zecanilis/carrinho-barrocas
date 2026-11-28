@@ -33,7 +33,7 @@ const ic = (n, s = 22, extra = '') => `<svg class="ic ${extra}" width="${s}" hei
 const store = makeStore();
 const S = { group: null, products: {}, lists: [], ready: { g: false, p: false, l: false } };
 let unsub = [];
-const ui = { fechadas: new Set(), sel: new Set(), q: '', sec: 'Todas', pq: '', psec: 'Todas', installHidden: localStorage.getItem('cb-noinstall') === '1' };
+const ui = { lv: (() => { try { return localStorage.getItem('cb-vista') || 'falta'; } catch { return 'falta'; } })(), lq: '', fechadas: new Set(), sel: new Set(), q: '', sec: 'Todas', pq: '', psec: 'Todas', installHidden: localStorage.getItem('cb-noinstall') === '1' };
 
 const membro = (uid) => (S.group?.members || []).find(m => m.uid === uid);
 const nomeDe = (uid) => membro(uid)?.name || 'alguém';
@@ -65,7 +65,7 @@ async function start() {
   if (gid === 'LOGIN') S.needLogin = true;
   else if (gid) ligar();
   render();
-  window.addEventListener('hashchange', () => { notarHash(); ui.sel.clear(); ui.q = ''; render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { notarHash(); ui.sel.clear(); ui.q = ''; ui.lq = ''; render(); window.scrollTo(0, 0); });
 }
 function ligar() {
   S.linked = true;
@@ -238,11 +238,9 @@ function sheetNovaLista() {
 }
 
 // ------------------------------------------------------------------ ecrã: lista
-function vLista(id) {
-  const l = S.lists.find(x => x.id === id);
-  if (!l) return `${topo('Lista', '#/')}<div class="empty">Esta lista já não existe.</div>`;
-  const r = resumo(l), pct = r.n ? Math.round(r.done / r.n * 100) : 0;
-  const its = Object.entries(l.items || {}).filter(([pid]) => S.products[pid]).map(([pid, it]) => ({ pid, it, p: S.products[pid] }))
+function linhasLista(l, id) {
+  const q = norm(ui.lq.trim());
+  const its = Object.entries(l.items || {}).filter(([pid, it]) => S.products[pid] && (ui.lv === 'tudo' || (ui.lv === 'falta' ? !it.d : !!it.d)) && (!q || norm(S.products[pid].name).includes(q))).map(([pid, it]) => ({ pid, it, p: S.products[pid] }))
     .sort((a, b) => secOrd(a.p.section) - secOrd(b.p.section) || a.p.name.localeCompare(b.p.name, 'pt'));
   const cont = {}; its.forEach(x => cont[x.p.section] = (cont[x.p.section] || 0) + 1);
   let sec = '', rows = '';
@@ -266,6 +264,14 @@ function vLista(id) {
     </div></div>`;
   }
   if (sec) rows += '</div>';
+  if (!rows) rows = `<div class="empty"><b>${ui.lq.trim() ? 'Nada encontrado.' : !Object.keys(l.items || {}).length ? 'Lista vazia.' : ui.lv === 'falta' ? 'Tudo comprado.' : 'Nenhum produto comprado.'}</b></div>`;
+  return rows;
+}
+function vLista(id) {
+  const l = S.lists.find(x => x.id === id);
+  if (!l) return `${topo('Lista', '#/')}<div class="empty">Esta lista já não existe.</div>`;
+  const r = resumo(l), pct = r.n ? Math.round(r.done / r.n * 100) : 0;
+  const rows = linhasLista(l, id);
   return `${demoBar()}<div class="screen pad-bottom">
   ${topo(esc(l.name), '#/', `<button class="iconbtn soft" aria-label="Exportar PDF" data-act="pdf" data-id="${id}">${ic('pdf', 22)}</button><button class="iconbtn" aria-label="Mais opções" data-act="menu-lista" data-id="${id}">${ic('dots', 22)}</button>`,
     `<a href="#/grupo" class="row gap6 small muted b7 nolink">${avs(20)}Partilhada com ${S.group.members.length}</a>`)}
@@ -273,8 +279,12 @@ function vLista(id) {
     <div class="row between"><span><b class="lg">${eur(r.tot)}</b> · ${r.n} ite${r.n === 1 ? 'm' : 'ns'}</span><span class="b7">${r.done}/${r.n} no carrinho</span></div>
     <div class="bar light thin"><i style="width:${pct}%"></i></div>
   </section>
-  <div class="stack8">${rows || `<div class="empty">${ic('plus', 40)}<b>Lista vazia.</b><span>Carrega no + para adicionar produtos.</span></div>`}</div>
-  ${its.length ? '<p class="hint">← desliza um produto para o tirar da lista</p>' : ''}
+  <div class="row gap8 lfiltro">
+    <div class="vseg" role="tablist">${[['falta', 'Falta', r.n - r.done], ['comp', 'Comprados', r.done], ['tudo', 'Tudo', r.n]].map(([k, t, c]) => `<button role="tab" aria-selected="${ui.lv === k}" class="${ui.lv === k ? 'on' : ''}" data-act="vista" data-v="${k}">${t} <small>${c}</small></button>`).join('')}</div>
+    <label class="search mini grow">${ic('search', 18)}<input type="search" placeholder="" aria-label="Procurar na lista" data-search="lista" value="${esc(ui.lq)}"></label>
+  </div>
+  <div class="stack8" id="lista-linhas">${rows}</div>
+  ${r.n ? '<p class="hint">← desliza um produto para o tirar da lista</p>' : ''}
   <div class="bottombar"><a class="btn" href="#/adicionar/${id}">${ic('plus', 22)}<span>Adicionar produtos</span></a></div></div>`;
 }
 function menuLista(id) {
@@ -584,6 +594,7 @@ document.addEventListener('click', async (e) => {
   try {
     switch (act) {
       case 'nova-lista': sheetNovaLista(); break;
+      case 'vista': { ui.lv = b.dataset.v; try { localStorage.setItem('cb-vista', ui.lv); } catch {} render(); break; }
       case 'menu-produtos': menuProdutos(); break;
       case 'exportar-csv': exportarCSV(); break;
       case 'importar-csv': fecharSheet(); escolherFicheiro(); break;
@@ -598,7 +609,7 @@ document.addEventListener('click', async (e) => {
       case 'apagar-lista': { const l = S.lists.find(x => x.id === id); fecharSheet();
         if (await confirmar({ titulo: 'Apagar lista?', texto: `A lista <b>${esc(l.name)}</b> é apagada para todo o grupo. Os produtos continuam na base.` })) { await store.deleteList(id); if (location.hash !== '#/') ir('#/'); toast('Lista apagada.'); } else fecharSwipes(); break; }
       case 'qtd': { const l = S.lists.find(x => x.id === lid); const it = l.items[pid]; const q = Math.max(0, Math.round(((it.q || 0) + parseFloat(b.dataset.d)) * 100) / 100); await store.setQty(lid, pid, q); break; }
-      case 'tick': { const l = S.lists.find(x => x.id === lid); await store.setDone(lid, pid, !l.items[pid].d); break; }
+      case 'tick': { const l = S.lists.find(x => x.id === lid); const novo = !l.items[pid].d; if (ui.lv !== 'tudo') { const row = b.closest('.sw'); if (row) { row.classList.add('saindo'); await new Promise(r => setTimeout(r, 220)); } } await store.setDone(lid, pid, novo); break; }
       case 'tirar': { const p = S.products[pid]; const l = S.lists.find(x => x.id === lid);
         if (await confirmar({ titulo: 'Tirar da lista?', texto: `<b>${esc(p.name)}</b> sai da lista ${esc(l.name)}. Continua na base de produtos.`, botao: 'Tirar' })) await store.removeItem(lid, pid); else fecharSwipes(); break; }
       case 'sel': { ui.sel.has(pid) ? ui.sel.delete(pid) : ui.sel.add(pid); const on = ui.sel.has(pid); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.querySelector('.tick').outerHTML = `<span class="tick ${on ? 'on acc' : ''} sm">${on ? ic('check', 18) : ''}</span>`; const ab = $('[data-act=adicionar]'); ab.disabled = !ui.sel.size; $('#addlbl').textContent = lblAdd(); break; }
@@ -661,6 +672,7 @@ document.addEventListener('input', (e) => {
   const s = e.target.dataset.search;
   if (s === 'add') { ui.q = e.target.value; $('#resultados').innerHTML = resultadosAdicionar(rota().parts[1]); }
   if (s === 'prod') { ui.pq = e.target.value; $('#prod-lista').innerHTML = listaProdutos(); }
+  if (s === 'lista') { ui.lq = e.target.value; const id = rota().parts[1], l = S.lists.find(x => x.id === id); if (l) $('#lista-linhas').innerHTML = linhasLista(l, id); }
 });
 document.addEventListener('change', async (e) => {
   const ss = e.target.closest('[data-secsel]');
