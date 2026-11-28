@@ -210,7 +210,7 @@ function vListas() {
     const pct = r.n ? Math.round(r.done / r.n * 100) : 0;
     return `<div class="sw big-sw" data-sw="${l.id}" data-kind="lista">${swAct(l)}
       <a class="sw-front curcard" href="#/lista/${l.id}">
-        <div class="row between end gap8"><span class="curname">${esc(l.name)}</span><span class="curtot">${eur(r.tot)}</span></div>
+        <div class="row between end gap8"><span class="curname">${esc(l.name)}</span><span class="curtot">${r.done ? `<small class="curdone">${eur(r.doneTot)} / </small>` : ''}${eur(r.tot)}</span></div>
         <div class="bar light"><i style="width:${pct}%"></i></div>
         <div class="row between small b7"><span>${r.done} de ${r.n} no carrinho</span><span class="openbtn">Abrir →</span></div>
       </a></div>`;
@@ -276,7 +276,7 @@ function vLista(id) {
   ${topo(esc(l.name), '#/', `<button class="iconbtn soft" aria-label="Exportar PDF" data-act="pdf" data-id="${id}">${ic('pdf', 22)}</button><button class="iconbtn" aria-label="Mais opções" data-act="menu-lista" data-id="${id}">${ic('dots', 22)}</button>`,
     `<a href="#/grupo" class="row gap6 small muted b7 nolink">${avs(20)}Partilhada com ${S.group.members.length}</a>`)}
   <section class="summary slim" aria-label="Resumo">
-    <div class="row between"><span><b class="lg">${eur(r.tot)}</b> · ${r.n} ite${r.n === 1 ? 'm' : 'ns'}</span><span class="b7">${r.done}/${r.n} no carrinho</span></div>
+    <div class="row between"><span><b class="lg">${eur(r.tot)}</b> · ${r.n} ite${r.n === 1 ? 'm' : 'ns'}</span><span class="b7">${r.done}/${r.n}${r.done ? ` · ${eur(r.doneTot)}` : ''} no carrinho</span></div>
     <div class="bar light thin"><i style="width:${pct}%"></i></div>
   </section>
   <div class="row gap8 lfiltro">
