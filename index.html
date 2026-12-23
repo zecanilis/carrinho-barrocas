@@ -289,6 +289,28 @@ details summary{cursor:pointer;font-size:16px}
 .gbar i{background:#EADACB;border-radius:3px 3px 0 0;max-width:44px}.gbar.on i{background:var(--acc)}
 .gm{order:3;padding-top:6px}
 .gsec{padding:10px 2px}.gst{background:#EADACB;border-radius:2px}.gst i{border-radius:2px}
+
+/* ===== talões de papel ===== */
+:root{--ground:#F3EADF;--paper:#FFFDF9}
+.avbox{text-decoration:none;background:var(--paper)}
+.grp,.slip{position:relative;background:var(--paper);box-shadow:0 1px 2px rgba(42,26,20,.14);border-bottom:0;overflow:visible;margin-bottom:10px}
+.grp::after,.slip::after{content:'';position:absolute;left:0;right:0;bottom:-8px;height:8px;pointer-events:none;
+  background:linear-gradient(-45deg,transparent 6px,var(--paper) 0) 0 0/12px 8px repeat-x,linear-gradient(45deg,transparent 6px,var(--paper) 0) 0 0/12px 8px repeat-x;filter:drop-shadow(0 1px 0 rgba(42,26,20,.10))}
+.slip .grp{box-shadow:none;margin:0;background:transparent}.slip .grp::after{display:none}
+.grp>*+*{border-top:1px dashed #CDB6A3}
+.lrowi,.grp .prow,.lrow,.prow,.lrowi.done,.tcur{background:var(--paper)}
+.lrowi,.grp .prow,.lrow{padding-left:14px;padding-right:12px}
+.slip .secbtn{margin:0;padding:12px 14px 8px;border-bottom:2px solid var(--ink)}
+.slip .secbtn[aria-expanded="false"]{border-bottom:0}
+#lista-linhas{gap:14px}
+.tcur{border-top:0;padding:14px 14px 14px}
+.sw.big-sw{border-bottom:0}
+.big-sw+.big-sw .tcur{border-top:0}
+.gsec{padding-left:14px;padding-right:12px}
+h3.sec{margin-top:14px}
+.nav,.bottombar{background:var(--paper)}
+.prow.sel{background:var(--peach)}
+.card{background:var(--paper)}
 </style>
 </head>
 <body>

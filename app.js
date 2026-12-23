@@ -214,12 +214,12 @@ function vListas() {
   for (const l of S.lists) { const r = resumo(l); (r.n > 0 && r.done === r.n ? feitas : ativas).push([l, r]); }
   const cards = ativas.map(([l, r]) => {
     const pct = r.n ? Math.round(r.done / r.n * 100) : 0;
-    return `<div class="sw big-sw" data-sw="${l.id}" data-kind="lista">${swAct(l)}
+    return `<div class="slip"><div class="sw big-sw" data-sw="${l.id}" data-kind="lista">${swAct(l)}
       <a class="sw-front tcur" href="#/lista/${l.id}">
         <div class="row between end gap8"><span class="tcn">${esc(l.name)}</span><span class="tct mono">${eur(r.tot)}</span></div>
         <div class="row between tcm"><span>${r.done} de ${r.n} no carrinho</span><span class="mono">${eur(r.doneTot)}</span></div>
         ${segs(pct)}
-      </a></div>`;
+      </a></div></div>`;
   }).join('');
   const rows = feitas.map(([l, r]) => `<div class="sw" data-sw="${l.id}" data-kind="lista">${swAct(l)}
       <a class="sw-front lrow feita" href="#/lista/${l.id}"><span class="grow b7">✓ ${esc(l.name)}</span><b class="lp">${eur(r.tot)}</b></a></div>`).join('');
@@ -252,9 +252,9 @@ function linhasLista(l, id) {
   let sec = '', rows = '';
   for (const { pid, it, p } of its) {
     if (p.section !== sec) {
-      if (sec) rows += '</div>';
+      if (sec) rows += '</div></section>';
       sec = p.section; const fe = ui.fechadas.has(sec);
-      rows += `<button class="sec secbtn" data-act="toggle-sec" data-s="${esc(sec)}" aria-expanded="${!fe}"><span>${EMO[sec] || '🛒'} ${esc(sec)} · ${cont[sec]}</span><span class="chev ${fe ? 'fe' : ''}">▾</span></button><div class="grp${fe ? ' fechada' : ''}">`;
+      rows += `<section class="slip"><button class="sec secbtn" data-act="toggle-sec" data-s="${esc(sec)}" aria-expanded="${!fe}"><span>${EMO[sec] || '🛒'} ${esc(sec)} · ${cont[sec]}</span><span class="chev ${fe ? 'fe' : ''}">▾</span></button><div class="grp${fe ? ' fechada' : ''}">`;
     }
     const step = p.unit === 'kg' ? 0.5 : 1;
     rows += `<div class="sw" data-sw="${pid}"><div class="sw-act"><button class="act red" data-act="tirar" data-lid="${id}" data-pid="${pid}">${ic('trash', 20)}<span>Tirar</span></button></div>
@@ -269,7 +269,7 @@ function linhasLista(l, id) {
       <button class="tick xs ${it.d ? 'on' : ''}" aria-pressed="${!!it.d}" aria-label="${it.d ? 'Desmarcar' : 'Marcar como comprado'}" data-act="tick" data-lid="${id}" data-pid="${pid}">${it.d ? ic('check', 16) : ''}</button>
     </div></div>`;
   }
-  if (sec) rows += '</div>';
+  if (sec) rows += '</div></section>';
   if (!rows) rows = `<div class="empty"><b>${ui.lq.trim() ? 'Nada encontrado.' : !Object.keys(l.items || {}).length ? 'Lista vazia.' : ui.lv === 'falta' ? 'Tudo comprado.' : 'Nenhum produto comprado.'}</b></div>`;
   return rows;
 }
