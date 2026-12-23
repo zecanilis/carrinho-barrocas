@@ -10,6 +10,7 @@ const parseNum = (s) => { const n = parseFloat(String(s).replace(',', '.')); ret
 const EMO = { 'Frutas e legumes': '🍎', 'Mercearia': '🥫', 'Bebidas': '🥤', 'Limpeza': '🧽', 'Higiene e casa': '🧴', 'Leite e bebidas vegetais': '🥛', 'Ovos': '🥚', 'Padaria': '🥖', 'Queijos': '🧀', 'Talho': '🥩', 'Peixaria': '🐟', 'Iogurtes': '🍶', 'Pronto a comer': '🥧', 'Congelados': '🧊', 'Charcutaria': '🥓', 'Outros': '🛒' };
 const secOrd = (s) => { const i = SECCOES.indexOf(s); return i < 0 ? 99 : i; };
 const pu = (it, p) => (it && typeof it.pp === 'number') ? it.pp : (p.price || 0); // preço por unidade: o pago, se houver
+const segs = (pct, n = 10) => `<div class="tseg" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < Math.round(pct / (100 / n)) ? 'on' : ''}"></i>`).join('')}</div>`;
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -214,10 +215,10 @@ function vListas() {
   const cards = ativas.map(([l, r]) => {
     const pct = r.n ? Math.round(r.done / r.n * 100) : 0;
     return `<div class="sw big-sw" data-sw="${l.id}" data-kind="lista">${swAct(l)}
-      <a class="sw-front curcard" href="#/lista/${l.id}">
-        <div class="row between end gap8"><span class="curname">${esc(l.name)}</span><span class="curtot">${r.done ? `<small class="curdone">${eur(r.doneTot)} / </small>` : ''}${eur(r.tot)}</span></div>
-        <div class="bar light"><i style="width:${pct}%"></i></div>
-        <div class="row between small b7"><span>${r.done} de ${r.n} no carrinho</span><span class="openbtn">Abrir →</span></div>
+      <a class="sw-front tcur" href="#/lista/${l.id}">
+        <div class="row between end gap8"><span class="tcn">${esc(l.name)}</span><span class="tct mono">${eur(r.tot)}</span></div>
+        <div class="row between tcm"><span>${r.done} de ${r.n} no carrinho</span><span class="mono">${eur(r.doneTot)}</span></div>
+        ${segs(pct)}
       </a></div>`;
   }).join('');
   const rows = feitas.map(([l, r]) => `<div class="sw" data-sw="${l.id}" data-kind="lista">${swAct(l)}
@@ -280,9 +281,9 @@ function vLista(id) {
   return `${demoBar()}<div class="screen pad-bottom">
   ${topo(esc(l.name), '#/', `<button class="iconbtn soft" aria-label="Exportar PDF" data-act="pdf" data-id="${id}">${ic('pdf', 22)}</button><button class="iconbtn" aria-label="Mais opções" data-act="menu-lista" data-id="${id}">${ic('dots', 22)}</button>`,
     `<a href="#/grupo" class="row gap6 small muted b7 nolink">${avs(20)}Partilhada com ${S.group.members.length}</a>`)}
-  <section class="summary slim" aria-label="Resumo">
-    <div class="row between"><span><b class="lg">${eur(r.tot)}</b> · ${r.n} ite${r.n === 1 ? 'm' : 'ns'}</span><span class="b7">${r.done}/${r.n}${r.done ? ` · ${eur(r.doneTot)}` : ''} no carrinho</span></div>
-    <div class="bar light thin"><i style="width:${pct}%"></i></div>
+  <section class="tsum" aria-label="Resumo">
+    <div class="row gap10 end wrap"><b class="ttot mono">${eur(r.done ? r.doneTot : r.tot)}</b><span class="tsub">${r.done ? `de <span class="mono">${eur(r.tot)}</span> · ${r.done} de ${r.n} no carrinho` : `previsto · ${r.n} ite${r.n === 1 ? 'm' : 'ns'}`}</span></div>
+    ${segs(pct)}
   </section>
   <div class="row gap8 lfiltro">
     <div class="vseg" role="tablist">${[['falta', 'Falta', r.n - r.done], ['comp', 'Comprados', r.done], ['tudo', 'Tudo', r.n]].map(([k, t, c]) => `<button role="tab" aria-selected="${ui.lv === k}" class="${ui.lv === k ? 'on' : ''}" data-act="vista" data-v="${k}">${t} <small>${c}</small></button>`).join('')}</div>
@@ -290,7 +291,7 @@ function vLista(id) {
   </div>
   <div class="stack8" id="lista-linhas">${rows}</div>
   ${r.n ? '<p class="hint">Toca no nome para nota e preço · ← desliza para tirar da lista</p>' : ''}
-  <div class="bottombar"><a class="btn" href="#/adicionar/${id}">${ic('plus', 22)}<span>Adicionar produtos</span></a></div></div>`;
+  <div class="bottombar"><a class="btn dark" href="#/adicionar/${id}">${ic('plus', 22)}<span>Adicionar produtos</span></a></div></div>`;
 }
 function menuLista(id) {
   const l = S.lists.find(x => x.id === id);
@@ -358,13 +359,9 @@ function vGastos() {
   const top = Object.values(o.prod).sort((a, b) => b.v - a.v).slice(0, 8).map(({ p, v, q }) => `<div class="lrow"><span class="grow b7">${esc(p.name)}</span><small class="muted b7">${num(q, p.unit)} ${p.unit}</small><b class="lp">${eur(v)}</b></div>`).join('');
   const lists = o.lists.sort((a, b) => (b.l.createdAt || 0) - (a.l.createdAt || 0)).map(({ l, lg, lp }) => `<a class="lrow" href="#/lista/${l.id}"><span class="grow b7">${esc(l.name)}</span><small class="muted b7">${lg < lp - 0.004 ? `de ${eur(lp)}` : ''}</small><b class="lp">${eur(lg)}</b></a>`).join('');
   return `${demoBar()}<div class="screen pad-nav">
-  <header class="hero"><span class="muted b6">${esc(S.group.name)}</span><h1 class="big">Gastos</h1></header>
-  <section class="curcard gcard" aria-label="Resumo do mês">
-    <span class="b8 gmes">${nomeMes(sel)}</span>
-    <span class="gtot">${eur(o.gasto)}</span>
-    ${delta}
-    <div class="row between small b7 gsub"><span>${o.previsto - o.gasto > 0.004 ? `Falta comprar ${eur(o.previsto - o.gasto)}` : 'Tudo comprado'}</span><span>${ultimos.length > 1 ? `Média ${ultimos.length} meses ${eur(media)}` : ''}</span></div>
-  </section>
+  <header class="hero"><span class="muted b6">Gastos · ${esc(S.group.name)}</span><h1 class="big gmes">${nomeMes(sel)}</h1>
+    <span class="gtot mono">${eur(o.gasto)}</span>${delta}</header>
+  <div class="row between gsub"><span>${o.previsto - o.gasto > 0.004 ? `Falta comprar <span class="mono">${eur(o.previsto - o.gasto)}</span>` : 'Tudo comprado'}</span><span>${ultimos.length > 1 ? `Média ${ultimos.length} meses <span class="mono">${eur(media)}</span>` : ''}</span></div>
   <div class="gchart" role="group" aria-label="Gasto por mês">${barras}</div>
   ${secs.length ? `<h3 class="sec">Por secção</h3><div class="grp gsecs">${linhasSec}</div>` : ''}
   ${top ? `<h3 class="sec">Onde se gastou mais</h3><div class="grp">${top}</div>` : ''}

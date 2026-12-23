@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#3E2723;--muted:#6D4C41;--acc:#C2410C;--acc2:#9A3412;--peach:#FFE4D1;--ground:#FFF8F0;--line:#F0DFD0;--green:#2E7D32;--red:#C62828;--orange:#E65100;
   --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
@@ -224,6 +224,71 @@ details summary{cursor:pointer;font-size:16px}
 .gsec{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(36px,1fr) 78px 34px;align-items:center;gap:8px;padding:10px 14px;font-size:14px}
 .gsn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gst{height:8px;background:var(--peach);border-radius:999px;overflow:hidden}.gst i{display:block;height:100%;background:var(--acc);border-radius:999px}
 .gsec b{text-align:right;white-space:nowrap}.gsec small{text-align:right;color:var(--muted);font-weight:800}
+
+/* ================= direção A · Talão ================= */
+:root{--ink:#2A1A14;--muted:#5D4037;--dash:#D7C2B0;--mono:'JetBrains Mono',ui-monospace,'Roboto Mono','DejaVu Sans Mono',monospace}
+.mono,.lp,.price,.prow .pr,.gsec b,.gval,.code-big{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.hero{padding:18px 4px 4px}
+.hero .b6.muted{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--acc2)}
+.big{font-weight:900;letter-spacing:-.02em}
+.top h1{font-weight:900;letter-spacing:-.01em}
+.sec,.secbtn span{font-size:12px;font-weight:900;letter-spacing:.14em;color:var(--acc2)}
+.secbtn{padding:10px 4px 2px}
+/* grupos de linhas: sem caixas, linhas a tracejado */
+.grp{background:transparent;border-radius:0;border-bottom:1px dashed var(--dash)}.grp>*+*{border-top:1px dashed var(--dash)}
+.grp .sw,.sw{border-radius:0}
+.lrowi,.grp .prow,.lrow,.prow{background:var(--ground)}
+.lrowi{padding:10px 2px}.grp .prow{padding:10px 2px}.lrow{padding:12px 2px}
+.lrowi.done{background:var(--ground)}.lrowi.done .iname{color:#7B5E52}
+.prow.sel{background:var(--peach)}.prow.na .pr{color:var(--ink)}
+.iname{font-weight:700}
+.lp{min-width:66px;font-size:14px;font-weight:700}
+.stepper.sm .sbtn{background:#F3E6DA;color:var(--acc2)}
+/* vistos quadrados */
+.tick{border-radius:8px;border-color:#8D6E63}.tick.xs{border-radius:7px}
+.tick.on{background:var(--ink);border-color:var(--ink)}.tick.on.acc{background:var(--acc);border-color:var(--acc)}
+/* resumo da lista */
+.tsum{position:sticky;top:0;z-index:5;background:var(--ground);padding:6px 2px 10px;display:flex;flex-direction:column;gap:8px;border-bottom:2px solid var(--ink)}
+.ttot{font-size:36px;font-weight:700;color:var(--acc);line-height:1}
+.tsub{font-size:14px;font-weight:700;color:var(--muted);padding-bottom:3px}
+.tseg{display:flex;gap:3px}.tseg i{flex:1;height:6px;border-radius:2px;background:#EADACB}.tseg i.on{background:var(--acc)}
+/* filtros: texto sublinhado */
+.vseg{background:none;padding:0;gap:14px;border-radius:0}
+.vseg button{padding:8px 0 5px;border-radius:0;border-bottom:3px solid transparent;font-size:14px;color:var(--muted)}
+.vseg button.on{background:none;color:var(--ink);border-bottom-color:var(--acc)}.vseg button.on small{color:var(--acc2)}
+.search{background:transparent;border:0;border-bottom:2px solid var(--ink);border-radius:0;padding:0 2px;color:var(--muted)}
+.search.mini{height:38px;padding:0 2px;border-radius:0}
+.secchip{background:none;border-bottom:3px solid var(--acc);border-radius:0;padding:6px 0 4px;color:var(--ink)}
+/* listas */
+.tcur{display:flex;flex-direction:column;gap:6px;padding:14px 2px 14px;background:var(--ground);color:var(--ink);text-decoration:none;border-top:2px solid var(--ink)}
+.big-sw+.big-sw .tcur{border-top-width:1px;border-top-style:dashed;border-top-color:var(--dash)}
+.tcn{font-size:24px;font-weight:900;line-height:1.15;overflow-wrap:anywhere}
+.tct{font-size:21px;font-weight:700;color:var(--acc);white-space:nowrap}
+.tcm{font-size:14px;font-weight:700;color:var(--muted)}
+.sw.big-sw{border-radius:0;border-bottom:1px dashed var(--dash)}
+.lrow.feita{color:var(--muted)}
+/* barra de baixo, navegação, botões */
+.nav{background:var(--ground);border-top:2px solid var(--ink)}
+.nav a{position:relative;padding-top:12px;color:var(--muted);font-weight:800}
+.nav a.on::before{content:'';position:absolute;top:0;left:50%;width:26px;height:4px;margin-left:-13px;border-radius:0 0 3px 3px;background:var(--acc)}
+.bottombar{border-top:2px solid var(--ink)}
+.btn{border-radius:14px}.btn.dark{background:var(--ink)}
+.fab.wide{background:var(--ink);border-radius:14px;box-shadow:0 4px 12px rgba(42,26,20,.25)}
+.sqbtn{border-radius:14px}
+.iconbtn.soft{background:transparent;border:2px solid var(--ink);color:var(--ink);width:42px;height:42px}
+.card{box-shadow:none;border:1px solid var(--line)}.card.peach{border:0}
+.mitem{background:transparent;border-bottom:1px dashed var(--dash);border-radius:0}
+#toast{border-radius:12px}
+/* gastos */
+.hero .gmes{text-transform:capitalize;font-size:30px;opacity:1}
+.gtot{font-size:44px;font-weight:700;color:var(--acc);line-height:1.05;margin-top:6px}
+.gdelta{align-self:flex-start;background:none;border:2px solid currentColor;border-radius:7px;padding:3px 8px;margin-top:6px;font-size:13px;font-weight:800}
+.gdelta.mais{color:var(--red)}.gdelta.menos{color:var(--green)}
+.gsub{font-size:14px;font-weight:700;color:var(--muted);gap:10px;flex-wrap:wrap;margin:0 2px}
+.gchart{background:transparent;border-radius:0;padding:10px 0 0;border-bottom:2px solid var(--ink);height:160px}
+.gbar i{background:#EADACB;border-radius:3px 3px 0 0;max-width:44px}.gbar.on i{background:var(--acc)}
+.gm{order:3;padding-top:6px}
+.gsec{padding:10px 2px}.gst{background:#EADACB;border-radius:2px}.gst i{border-radius:2px}
 </style>
 </head>
 <body>
