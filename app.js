@@ -9,6 +9,8 @@ const num = (v, un) => un === 'kg' ? (Math.round(v * 100) / 100).toLocaleString(
 const parseNum = (s) => { const n = parseFloat(String(s).replace(',', '.')); return isNaN(n) ? 0 : n; };
 const EMO = { 'Frutas e legumes': '🍎', 'Mercearia': '🥫', 'Bebidas': '🥤', 'Limpeza': '🧽', 'Higiene e casa': '🧴', 'Leite e bebidas vegetais': '🥛', 'Ovos': '🥚', 'Padaria': '🥖', 'Queijos': '🧀', 'Talho': '🥩', 'Peixaria': '🐟', 'Iogurtes': '🍶', 'Pronto a comer': '🥧', 'Congelados': '🧊', 'Charcutaria': '🥓', 'Outros': '🛒' };
 const secOrd = (s) => { const i = SECCOES.indexOf(s); return i < 0 ? 99 : i; };
+const pu = (it, p) => (it && typeof it.pp === 'number') ? it.pp : (p.price || 0); // preço por unidade: o pago, se houver
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const I = {
@@ -25,6 +27,7 @@ const I = {
   up: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/>',
 };
 const ic = (n, s = 22, extra = '') => `<svg class="ic ${extra}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -49,7 +52,7 @@ function resumo(l) {
   const its = Object.entries(l.items || {}).filter(([pid]) => S.products[pid]);
   let tot = 0, done = 0, doneTot = 0;
   for (const [pid, it] of its) {
-    const v = (it.q || 0) * (S.products[pid].price || 0);
+    const v = (it.q || 0) * pu(it, S.products[pid]);
     tot += v; if (it.d) { done++; doneTot += v; }
   }
   return { n: its.length, tot, done, doneTot };
@@ -65,7 +68,7 @@ async function start() {
   if (gid === 'LOGIN') S.needLogin = true;
   else if (gid) ligar();
   render();
-  window.addEventListener('hashchange', () => { notarHash(); ui.sel.clear(); ui.q = ''; ui.lq = ''; render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/gastos')) ui.gm = null; notarHash(); ui.sel.clear(); ui.q = ''; ui.lq = ''; render(); window.scrollTo(0, 0); });
 }
 function ligar() {
   S.linked = true;
@@ -104,6 +107,7 @@ function render(fromData = false) {
   else if (a === 'produtos') html = vProdutos();
   else if (a === 'produto') html = vProduto(b, qs.get('lista'));
   else if (a === 'grupo') html = vGrupo();
+  else if (a === 'gastos') html = vGastos();
   else html = vListas();
   app.innerHTML = html;
   if (fromData) window.scrollTo(0, scroll);
@@ -118,6 +122,7 @@ function atualizarParcial() {
 const nav = (on) => `<nav class="nav" aria-label="Navegação">
   <a href="#/" class="${on === 'listas' ? 'on' : ''}">${ic('list', 24)}<span>Listas</span></a>
   <a href="#/produtos" class="${on === 'produtos' ? 'on' : ''}">${ic('box', 24)}<span>Produtos</span></a>
+  <a href="#/gastos" class="${on === 'gastos' ? 'on' : ''}">${ic('chart', 24)}<span>Gastos</span></a>
   <a href="#/grupo" class="${on === 'grupo' ? 'on' : ''}">${ic('users', 24)}<span>Grupo</span></a></nav>`;
 const demoBar = () => store.demo ? `<div class="demo">Modo demonstração: só neste aparelho. <a href="#/grupo">Saber mais</a></div>` : '';
 // ------------------------------------------------------------------ navegação: o "voltar" do telemóvel segue a hierarquia
@@ -126,7 +131,7 @@ const demoBar = () => store.demo ? `<div class="demo">Modo demonstração: só n
 // percorre o histórico todo.
 const pilha = [location.hash || '#/'];
 let trocando = false;
-const RAIZES = ['#/', '#/produtos', '#/grupo'];
+const RAIZES = ['#/', '#/produtos', '#/gastos', '#/grupo'];
 function notarHash() {
   const h = location.hash || '#/';
   if (trocando) { trocando = false; pilha[pilha.length - 1] = h; return; }
@@ -253,13 +258,13 @@ function linhasLista(l, id) {
     const step = p.unit === 'kg' ? 0.5 : 1;
     rows += `<div class="sw" data-sw="${pid}"><div class="sw-act"><button class="act red" data-act="tirar" data-lid="${id}" data-pid="${pid}">${ic('trash', 20)}<span>Tirar</span></button></div>
     <div class="sw-front lrowi ${it.d ? 'done' : ''}">
-      <span class="grow nm"><span class="iname" title="${esc(p.name)} · ${eur(p.price)}/${p.unit}">${esc(p.name)}</span>${(it.d ? it.by : it.add) ? `<span class="quem" title="${it.d ? 'Comprado por' : 'Pedido por'} ${esc(nomeDe(it.d ? it.by : it.add))}">${av(it.d ? it.by : it.add, 18)}</span>` : ''}</span>
+      <button class="grow nm" data-act="item" data-lid="${id}" data-pid="${pid}" aria-label="${esc(p.name)}: nota e preço"><span class="nmtop"><span class="iname">${esc(p.name)}</span>${(it.d ? it.by : it.add) ? `<span class="quem" title="${it.d ? 'Comprado por' : 'Pedido por'} ${esc(nomeDe(it.d ? it.by : it.add))}">${av(it.d ? it.by : it.add, 18)}</span>` : ''}</span>${it.n ? `<span class="inota">${esc(it.n)}</span>` : ''}</button>
       <div class="stepper sm">
         <button class="sbtn" aria-label="Menos" data-act="qtd" data-lid="${id}" data-pid="${pid}" data-d="${-step}">${ic('minus', 16)}</button>
         <input class="qty" inputmode="decimal" aria-label="Quantidade de ${esc(p.name)}" data-qty data-lid="${id}" data-pid="${pid}" value="${num(it.q || 0, p.unit)}">${p.unit === 'kg' ? '<span class="un">kg</span>' : ''}
         <button class="sbtn" aria-label="Mais" data-act="qtd" data-lid="${id}" data-pid="${pid}" data-d="${step}">${ic('plus', 16)}</button>
       </div>
-      <b class="lp">${eur((it.q || 0) * p.price)}</b>
+      <b class="lp">${eur((it.q || 0) * pu(it, p))}</b>
       <button class="tick xs ${it.d ? 'on' : ''}" aria-pressed="${!!it.d}" aria-label="${it.d ? 'Desmarcar' : 'Marcar como comprado'}" data-act="tick" data-lid="${id}" data-pid="${pid}">${it.d ? ic('check', 16) : ''}</button>
     </div></div>`;
   }
@@ -284,7 +289,7 @@ function vLista(id) {
     <label class="search mini grow">${ic('search', 18)}<input type="search" placeholder="" aria-label="Procurar na lista" data-search="lista" value="${esc(ui.lq)}"></label>
   </div>
   <div class="stack8" id="lista-linhas">${rows}</div>
-  ${r.n ? '<p class="hint">← desliza um produto para o tirar da lista</p>' : ''}
+  ${r.n ? '<p class="hint">Toca no nome para nota e preço · ← desliza para tirar da lista</p>' : ''}
   <div class="bottombar"><a class="btn" href="#/adicionar/${id}">${ic('plus', 22)}<span>Adicionar produtos</span></a></div></div>`;
 }
 function menuLista(id) {
@@ -294,6 +299,78 @@ function menuLista(id) {
     <button class="mitem" data-act="partilhar-texto" data-id="${id}">${ic('share')}<span>Enviar como texto (WhatsApp…)</span></button>
     <button class="mitem" data-act="renomear-lista" data-id="${id}">${ic('edit')}<span>Mudar o nome</span></button>
     <button class="mitem red" data-act="apagar-lista" data-id="${id}">${ic('trash')}<span>Apagar lista</span></button></div>`);
+}
+
+// ------------------------------------------------------------------ folha do item: nota e preço pago
+function sheetItem(lid, pid, foco) {
+  const l = S.lists.find(x => x.id === lid), it = l?.items?.[pid], p = S.products[pid];
+  if (!it || !p) return;
+  const un = p.unit === 'kg' ? 'kg' : 'un';
+  const preco = pu(it, p);
+  abrirSheet(`<form class="stack" data-form="item" data-lid="${lid}" data-pid="${pid}">
+    <div class="stack0"><h2>${esc(p.name)}</h2><span class="small muted b7">${EMO[p.section] || '🛒'} ${esc(p.section)} · ${num(it.q || 0, p.unit)} ${un}</span></div>
+    <label class="field">Nota<input name="n" maxlength="60" value="${esc(it.n || '')}" placeholder="Ex.: sem lactose, a da promoção" autocomplete="off"></label>
+    <label class="field">${it.d ? 'Preço pago' : 'Preço previsto'} (€/${un})<input name="pp" inputmode="decimal" value="${String((Math.round(preco * 100) / 100).toFixed(2)).replace('.', ',')}"></label>
+    <small class="muted">${it.d ? `Atualiza também o preço na base de produtos (agora ${eur(p.price)}).` : `Preço da base. Ao marcar como comprado, podes corrigi-lo.`}</small>
+    <button class="btn" type="submit">Guardar</button></form>`);
+  if (foco) setTimeout(() => { const i = $(`#sheet [name=${foco}]`); if (i) { i.focus(); i.select(); } }, 60);
+}
+
+// ------------------------------------------------------------------ ecrã: gastos
+const mesDe = (t) => { const d = new Date(t || 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const nomeMes = (m, ano = true) => { const [y, mm] = m.split('-').map(Number); return MESES[mm - 1] + (ano ? ` ${y}` : ''); };
+const mesAntes = (m) => { const [y, mm] = m.split('-').map(Number); return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, '0')}`; };
+function dadosGastos() {
+  const M = {};
+  for (const l of S.lists) {
+    const m = mesDe(l.createdAt);
+    const o = M[m] || (M[m] = { gasto: 0, previsto: 0, lists: [], sec: {}, prod: {} });
+    let lg = 0, lp = 0;
+    for (const [pid, it] of Object.entries(l.items || {})) {
+      const p = S.products[pid]; if (!p) continue;
+      const v = (it.q || 0) * pu(it, p);
+      lp += v; if (!it.d || !v) continue;
+      lg += v;
+      o.sec[p.section] = (o.sec[p.section] || 0) + v;
+      const x = o.prod[pid] || (o.prod[pid] = { p, v: 0, q: 0 }); x.v += v; x.q += it.q || 0;
+    }
+    o.gasto += lg; o.previsto += lp; o.lists.push({ l, lg, lp });
+  }
+  return M;
+}
+function vGastos() {
+  const M = dadosGastos(), meses = Object.keys(M).sort();
+  if (!meses.length) return `${demoBar()}<div class="screen pad-nav"><header class="hero"><span class="muted b6">${esc(S.group.name)}</span><h1 class="big">Gastos</h1></header>
+    <div class="empty">${ic('chart', 44)}<b>Ainda não há compras.</b><span>Os gastos aparecem quando marcares produtos como comprados.</span></div></div>${nav('gastos')}`;
+  const sel = ui.gm && M[ui.gm] ? ui.gm : meses[meses.length - 1];
+  const o = M[sel], ant = M[mesAntes(sel)];
+  // barras: 12 meses até ao último com dados
+  const ult = meses[meses.length - 1], eixo = [ult];
+  while (eixo.length < 12) eixo.unshift(mesAntes(eixo[0]));
+  const primeiro = meses[0]; const eixoV = eixo.filter(m => m >= primeiro);
+  const max = Math.max(1, ...eixoV.map(m => M[m]?.gasto || 0));
+  const barras = eixoV.map(m => { const g = M[m]?.gasto || 0; return `<button class="gbar ${m === sel ? 'on' : ''}" data-act="gmes" data-m="${m}" ${M[m] ? '' : 'disabled'} aria-label="${nomeMes(m)}: ${eur(g)}"><span class="gval">${g ? Math.round(g) : ''}</span><i style="height:${Math.max(g ? 4 : 0, Math.round(g / max * 100))}%"></i><span class="gm">${nomeMes(m, false).slice(0, 3)}</span></button>`; }).join('');
+  let delta = '';
+  if (ant && ant.gasto) { const d = o.gasto - ant.gasto, pc = Math.round(d / ant.gasto * 100); delta = `<span class="gdelta ${d > 0 ? 'mais' : 'menos'}">${d > 0 ? '▲' : '▼'} ${Math.abs(pc)}% · ${d > 0 ? '+' : '−'}${eur(Math.abs(d))} face a ${nomeMes(mesAntes(sel), false)}</span>`; }
+  const ultimos = meses.filter(m => m <= sel && M[m].gasto).slice(-6), media = ultimos.length ? ultimos.reduce((a, m) => a + M[m].gasto, 0) / ultimos.length : 0;
+  const secs = Object.entries(o.sec).sort((a, b) => b[1] - a[1]), smax = secs[0]?.[1] || 1;
+  const linhasSec = secs.map(([sc, v]) => `<div class="gsec"><span class="gsn">${EMO[sc] || '🛒'} ${esc(sc)}</span><span class="gst"><i style="width:${Math.round(v / smax * 100)}%"></i></span><b>${eur(v)}</b><small>${o.gasto ? Math.round(v / o.gasto * 100) : 0}%</small></div>`).join('');
+  const top = Object.values(o.prod).sort((a, b) => b.v - a.v).slice(0, 8).map(({ p, v, q }) => `<div class="lrow"><span class="grow b7">${esc(p.name)}</span><small class="muted b7">${num(q, p.unit)} ${p.unit}</small><b class="lp">${eur(v)}</b></div>`).join('');
+  const lists = o.lists.sort((a, b) => (b.l.createdAt || 0) - (a.l.createdAt || 0)).map(({ l, lg, lp }) => `<a class="lrow" href="#/lista/${l.id}"><span class="grow b7">${esc(l.name)}</span><small class="muted b7">${lg < lp - 0.004 ? `de ${eur(lp)}` : ''}</small><b class="lp">${eur(lg)}</b></a>`).join('');
+  return `${demoBar()}<div class="screen pad-nav">
+  <header class="hero"><span class="muted b6">${esc(S.group.name)}</span><h1 class="big">Gastos</h1></header>
+  <section class="curcard gcard" aria-label="Resumo do mês">
+    <span class="b8 gmes">${nomeMes(sel)}</span>
+    <span class="gtot">${eur(o.gasto)}</span>
+    ${delta}
+    <div class="row between small b7 gsub"><span>${o.previsto - o.gasto > 0.004 ? `Falta comprar ${eur(o.previsto - o.gasto)}` : 'Tudo comprado'}</span><span>${ultimos.length > 1 ? `Média ${ultimos.length} meses ${eur(media)}` : ''}</span></div>
+  </section>
+  <div class="gchart" role="group" aria-label="Gasto por mês">${barras}</div>
+  ${secs.length ? `<h3 class="sec">Por secção</h3><div class="grp gsecs">${linhasSec}</div>` : ''}
+  ${top ? `<h3 class="sec">Onde se gastou mais</h3><div class="grp">${top}</div>` : ''}
+  <h3 class="sec">Listas de ${nomeMes(sel, false)}</h3><div class="grp">${lists}</div>
+  <p class="hint">Conta só o que foi marcado como comprado, ao preço pago.</p>
+  </div>${nav('gastos')}`;
 }
 
 // ------------------------------------------------------------------ escolha de secção
@@ -541,7 +618,7 @@ function pdf(id) {
   const todos = itensOrdenados(l); const comQtd = todos.filter(x => x.it.q > 0);
   for (const { it, p } of (comQtd.length ? comQtd : todos)) {
     if (p.section !== sec) { sec = p.section; rows += `<h3>${esc(sec)}</h3>`; }
-    rows += `<div class="pl"><span class="bx">${it.d ? '✓' : ''}</span><span class="nm">${esc(p.name)}</span><span class="q">${it.q ? num(it.q, p.unit) + ' ' + p.unit : '—'}</span><span class="v">${eur((it.q || 0) * p.price)}</span></div>`;
+    rows += `<div class="pl"><span class="bx">${it.d ? '✓' : ''}</span><span class="nm">${esc(p.name)}${it.n ? ` <small>· ${esc(it.n)}</small>` : ''}</span><span class="q">${it.q ? num(it.q, p.unit) + ' ' + p.unit : '—'}</span><span class="v">${eur((it.q || 0) * pu(it, p))}</span></div>`;
   }
   $('#print').innerHTML = `<div class="ph"><div><small>Lista de compras · ${esc(S.group.name)}</small><h1>${esc(l.name)}</h1></div>
     <div class="r"><small>${new Date().toLocaleDateString('pt-PT')}</small><b>${(comQtd.length || todos.length)} itens · ${eur(r.tot)}</b></div></div>
@@ -556,7 +633,7 @@ async function partilharTexto(id) {
   let sec = '', txt = `🛒 *${l.name}* — ${r.n} itens · ${eur(r.tot)}\n`;
   for (const { it, p } of itensOrdenados(l)) {
     if (p.section !== sec) { sec = p.section; txt += `\n${EMO[sec] || ''} *${sec}*\n`; }
-    txt += `${it.d ? '✅' : '⬜'} ${p.name}${it.q ? ` — ${num(it.q, p.unit)} ${p.unit}` : ''}\n`;
+    txt += `${it.d ? '✅' : '⬜'} ${p.name}${it.q ? ` — ${num(it.q, p.unit)} ${p.unit}` : ''}${it.n ? ` (${it.n})` : ''}\n`;
   }
   fecharSheet();
   try { if (navigator.share) await navigator.share({ title: l.name, text: txt }); else { await navigator.clipboard.writeText(txt); toast('Lista copiada. Cola no WhatsApp.'); } } catch { }
@@ -592,7 +669,14 @@ function pedirTexto(titulo, valor) {
   });
 }
 let tt;
-function toast(msg) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2800); }
+function toast(msg, acao, fn, ms = 2800) {
+  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.innerHTML = `<span>${esc(msg)}</span>${acao ? `<button type="button">${esc(acao)}</button>` : ''}`;
+  t.classList.toggle('acao', !!acao);
+  if (acao) t.querySelector('button').onclick = () => { t.classList.remove('show'); fn(); };
+  t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), ms);
+}
+const toastAcao = (msg, acao, fn) => toast(msg, acao, fn, 5000);
 const falhou = (e) => { console.error(e); toast('Não foi possível guardar. Tenta outra vez.'); };
 
 // ------------------------------------------------------------------ eventos
@@ -621,7 +705,12 @@ document.addEventListener('click', async (e) => {
       case 'apagar-lista': { const l = S.lists.find(x => x.id === id); fecharSheet();
         if (await confirmar({ titulo: 'Apagar lista?', texto: `A lista <b>${esc(l.name)}</b> é apagada para todo o grupo. Os produtos continuam na base.` })) { await store.deleteList(id); if (location.hash !== '#/') ir('#/'); toast('Lista apagada.'); } else fecharSwipes(); break; }
       case 'qtd': { const l = S.lists.find(x => x.id === lid); const it = l.items[pid]; const q = Math.max(0, Math.round(((it.q || 0) + parseFloat(b.dataset.d)) * 100) / 100); await store.setQty(lid, pid, q); break; }
-      case 'tick': { const l = S.lists.find(x => x.id === lid); const novo = !l.items[pid].d; if (ui.lv !== 'tudo') { const row = b.closest('.sw'); if (row) { row.classList.add('saindo'); await new Promise(r => setTimeout(r, 220)); } } await store.setDone(lid, pid, novo); break; }
+      case 'tick': { const l = S.lists.find(x => x.id === lid); const novo = !l.items[pid].d; if (ui.lv !== 'tudo') { const row = b.closest('.sw'); if (row) { row.classList.add('saindo'); await new Promise(r => setTimeout(r, 220)); } } const it = l.items[pid], p = S.products[pid];
+        await store.setDone(lid, pid, novo, novo && typeof it.pp !== 'number' ? { pp: p.price || 0 } : {});
+        if (novo) toastAcao(`${p.name} · ${eur(pu(it, p))}${p.unit === 'kg' ? '/kg' : ''}`, 'Corrigir preço', () => sheetItem(lid, pid, 'pp'));
+        break; }
+      case 'item': sheetItem(lid, pid); break;
+      case 'gmes': ui.gm = b.dataset.m; render(); break;
       case 'tirar': { const p = S.products[pid]; const l = S.lists.find(x => x.id === lid);
         if (await confirmar({ titulo: 'Tirar da lista?', texto: `<b>${esc(p.name)}</b> sai da lista ${esc(l.name)}. Continua na base de produtos.`, botao: 'Tirar' })) await store.removeItem(lid, pid); else fecharSwipes(); break; }
       case 'sel': { ui.sel.has(pid) ? ui.sel.delete(pid) : ui.sel.add(pid); const on = ui.sel.has(pid); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.querySelector('.tick').outerHTML = `<span class="tick ${on ? 'on acc' : ''} sm">${on ? ic('check', 18) : ''}</span>`; const ab = $('[data-act=adicionar]'); ab.disabled = !ui.sel.size; $('#addlbl').textContent = lblAdd(); break; }
@@ -665,6 +754,20 @@ document.addEventListener('submit', async (e) => {
       const fd = new FormData(f); const nome = fd.get('nome').trim(); if (!nome) return;
       const nid = await store.addList(nome, fd.get('origem') || null, S.lists);
       fecharSheet(); ir(`#/lista/${nid}`);
+    }
+    if (k === 'item') {
+      const fd = new FormData(f); const { lid, pid } = f.dataset;
+      const l = S.lists.find(x => x.id === lid), it = l?.items?.[pid], p = S.products[pid]; if (!it || !p) { fecharSheet(); return; }
+      const n = String(fd.get('n') || '').trim().slice(0, 60);
+      const v = Math.round(parseNum(fd.get('pp')) * 100) / 100;
+      const campos = {};
+      if (n !== (it.n || '')) campos.n = n || null;
+      const mudouPreco = v > 0 && Math.abs(v - pu(it, p)) > 0.004;
+      if (mudouPreco && (it.d || typeof it.pp === 'number')) campos.pp = v;
+      fecharSheet();
+      if (Object.keys(campos).length) await store.setItem(lid, pid, campos);
+      if (mudouPreco && Math.abs(v - (p.price || 0)) > 0.004) await store.updateProduct(pid, { price: v });
+      if (mudouPreco || 'n' in campos) toast(mudouPreco ? `Preço de ${p.name}: ${eur(v)}` : 'Nota guardada.');
     }
     if (k === 'produto') {
       const fd = new FormData(f);

@@ -95,14 +95,15 @@ class LocalStore {
     this._emit('lists');
   }
   async setQty(lid, pid, q) { this.db.lists[lid].items[pid].q = q; this._emit('lists'); }
-  async setDone(lid, pid, d) {
+  async setDone(lid, pid, d, extra = {}) {
     const it = this.db.lists[lid].items[pid];
     if (it.d === d) return;
-    it.d = d; it.by = d ? this.uid : null;
+    it.d = d; it.by = d ? this.uid : null; Object.assign(it, extra);
     const p = this.db.products[pid];
     if (p) p.count = Math.max(0, (p.count || 0) + (d ? 1 : -1));
     this._emit('lists', 'products');
   }
+  async setItem(lid, pid, campos) { Object.assign(this.db.lists[lid].items[pid], campos); this._emit('lists'); }
   async removeItem(lid, pid) { delete this.db.lists[lid].items[pid]; this._emit('lists'); }
   async addProduct(p) { const id = 'p-' + uid8(); this.db.products[id] = { count: 0, ...p }; this._emit('products'); return id; }
   async updateProduct(id, p) { Object.assign(this.db.products[id], p); this._emit('products'); }
@@ -279,10 +280,16 @@ class FirebaseStore {
     await this.fs.updateDoc(this._g('lists', lid), upd);
   }
   async setQty(lid, pid, q) { await this.fs.updateDoc(this._g('lists', lid), { [`items.${pid}.q`]: q }); }
-  async setDone(lid, pid, d) {
+  async setDone(lid, pid, d, extra = {}) {
     const { updateDoc, increment } = this.fs;
-    await updateDoc(this._g('lists', lid), { [`items.${pid}.d`]: d, [`items.${pid}.by`]: d ? this.uid : null });
+    const upd = { [`items.${pid}.d`]: d, [`items.${pid}.by`]: d ? this.uid : null };
+    for (const [k, v] of Object.entries(extra)) upd[`items.${pid}.${k}`] = v;
+    await updateDoc(this._g('lists', lid), upd);
     updateDoc(this._g('products', pid), { count: increment(d ? 1 : -1) }).catch(() => {});
+  }
+  async setItem(lid, pid, campos) {
+    const upd = {}; for (const [k, v] of Object.entries(campos)) upd[`items.${pid}.${k}`] = v;
+    await this.fs.updateDoc(this._g('lists', lid), upd);
   }
   async removeItem(lid, pid) { await this.fs.updateDoc(this._g('lists', lid), { [`items.${pid}`]: this.fs.deleteField() }); }
   async addProduct(p) { const ref = this.fs.doc(this._c('products')); await this.fs.setDoc(ref, { count: 0, ...p }); return ref.id; }
