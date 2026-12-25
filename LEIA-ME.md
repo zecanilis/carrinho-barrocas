@@ -1,7 +1,7 @@
 # Carrinho Barrocas 🛒
 
 Web app de listas de compras do mês, partilhada em tempo real com o grupo **Condomínio Barrocas**.
-Funciona em qualquer telemóvel (Android e iPhone) e no computador. Começa com os 153 produtos das faturas do Pingo Doce.
+Funciona em qualquer telemóvel (Android e iPhone) e no computador. Começa com uma base de 216 produtos (faturas do Pingo Doce e básicos acrescentados depois).
 
 ## O que está nesta pasta
 
@@ -10,7 +10,7 @@ Funciona em qualquer telemóvel (Android e iPhone) e no computador. Começa com 
 | `index.html` | A app (aspeto e estrutura) |
 | `app.js` | Os ecrãs e o que cada botão faz |
 | `store.js` | Ligação aos dados (Firebase ou modo demonstração) |
-| `seed.js` | Os 153 produtos iniciais (nome, secção, unidade, preço, vezes comprado) |
+| `seed.js` | Os 216 produtos iniciais (nome, secção, unidade, preço, vezes comprado) |
 | `config.js` | **O único ficheiro que tens de editar**: a configuração do Firebase |
 | `firestore.rules` | As regras de segurança da base de dados |
 | `manifest.webmanifest`, `sw.js`, `icons/` | O que faz dela uma app instalável e que abre sem rede |
@@ -56,7 +56,7 @@ Enquanto `config.js` estiver a `null`, a app funciona em **modo demonstração**
 ## Passo 3 — Começar a usar
 
 1. Abre o link no teu telemóvel → escreve o teu nome → **Criar um grupo novo** → `Condomínio Barrocas`.
-   A app carrega os 153 produtos e fica tudo pronto.
+   A app carrega os 216 produtos e fica tudo pronto.
 2. Instala no ecrã principal:
    - **Android (Chrome)**: menu ⋮ → **Instalar app**.
    - **iPhone (Safari)**: botão **Partilhar** → **Adicionar ao ecrã principal**.
@@ -65,10 +65,14 @@ Enquanto `config.js` estiver a `null`, a app funciona em **modo demonstração**
 
 ## Como se usa
 
-- **Nova lista** → dá-lhe um nome (ex.: *Dezembro*). Pode começar com os produtos da lista anterior, com as quantidades a zero.
-- Na lista, o **+** abre os produtos por secção, os mais comprados primeiro. Tocas nos que queres e carregas em **Adicionar**. Os que já estão na lista aparecem com "Na lista".
-- Em cada produto: **− / +** (ou escreve a quantidade) e o **✓** quando já está no carrinho. O ✓ mostra quem o marcou.
-- No topo: **número de itens**, **valor previsto** e quanto já está no carrinho.
+- **Nova lista** → dá-lhe um nome (ex.: *Dezembro*). Começa vazia ou com os produtos de outra lista à escolha, com as quantidades a zero.
+- Na lista, **Adicionar produtos** abre a base por secção e ordem alfabética. Tocas nos que queres e carregas em **Adicionar** (entram com quantidade 1). Os que já estão na lista aparecem com "Na lista".
+- **Falta / Comprados / Tudo** e a lupa filtram a lista.
+- Em cada produto: **− / +** (ou escreve a quantidade) e o **✓** quando já está no carrinho. A bolinha mostra quem pediu o produto e, depois do ✓, quem o comprou.
+- Ao marcar ✓ aparece **Corrigir preço**: o preço pago fica no produto da lista e na base. Tocar no nome abre a **nota** e o preço.
+- No topo: quanto já está no carrinho, o **total previsto** e o número de itens.
+- Separador **Gastos**: total por mês, por secção e por produto, só com o que foi marcado como comprado. Apagar um produto da base não muda os meses anteriores.
+- Separador **Produtos** → **⋮**: exportar para CSV e importar. **Adicional** altera e acrescenta, sem apagar; **Completa** apaga também os produtos que não estão no ficheiro.
 - **Desliza para a esquerda** para tirar um produto da lista, apagar uma lista ou editar/apagar um produto da base. Apagar **pede sempre confirmação**.
 - Ícone do PDF (ou ⋮) → **Exportar PDF** (escolhe *Guardar como PDF*) ou **Enviar como texto** para o WhatsApp.
 - Separador **Grupo**: código e QR para convidar, **Novo código**, tirar pessoas (só quem criou o grupo).
@@ -82,7 +86,7 @@ Enquanto `config.js` estiver a `null`, a app funciona em **modo demonstração**
 
 ## Notas
 
-- Funciona sem rede (por exemplo dentro do supermercado) e sincroniza quando a rede volta.
+- Depois de aberta uma vez com rede, a app abre e funciona sem rede (por exemplo dentro do supermercado) e sincroniza quando a rede volta. O login e entrar num grupo precisam de rede.
 - O plano gratuito do Firebase (Spark) chega bem para uma família.
 - Se mudares algum ficheiro, basta voltar a fazer upload no GitHub; os telemóveis apanham a versão nova da próxima vez que abrirem a app com rede.
 - Se alguém sair do grupo ou apagar os dados do browser, volta a entrar com o código.

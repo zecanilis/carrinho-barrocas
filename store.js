@@ -105,6 +105,7 @@ class LocalStore {
   }
   async setItem(lid, pid, campos) { Object.assign(this.db.lists[lid].items[pid], campos); this._emit('lists'); }
   async removeItem(lid, pid) { delete this.db.lists[lid].items[pid]; this._emit('lists'); }
+  async acertarCor() {}
   async addProduct(p) { const id = 'p-' + uid8(); this.db.products[id] = { count: 0, ...p }; this._emit('products'); return id; }
   async updateProduct(id, p) { Object.assign(this.db.products[id], p); this._emit('products'); }
   async deleteProduct(id) { delete this.db.products[id]; this._emit('products'); }
@@ -133,20 +134,28 @@ class FirebaseStore {
     if (!u || u.isAnonymous) return 'LOGIN';
     return this._entrou();
   }
-  // Depois do login: descobre o grupo desta pessoa (neste aparelho ou guardado na conta)
-  async _entrou() {
+  // Depois do login: descobre o grupo desta pessoa (neste aparelho ou guardado na conta).
+  // No arranque normal não pode depender da rede: só o login novo obriga a renovar a sessão.
+  async _entrou(novo = false) {
     const fs = this.fs, u = this.a.currentUser;
     this.uid = u.uid;
     this.user = { name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' };
-    await u.getIdToken(true);
+    if (novo) await u.getIdToken(true);
     this.gid = localStorage.getItem(GKEY);
+    const ref = () => fs.doc(this.db, 'groups', this.gid, 'members', this.uid);
+    // já usado neste aparelho: abre logo com a cópia local (se tiver saído do grupo, subscribeGroup trata disso)
+    if (this.gid) {
+      const c = await fs.getDocFromCache(ref()).catch(() => null);
+      if (c && c.exists()) return this.gid;
+    }
     if (!this.gid) {
       const me = await fs.getDoc(fs.doc(this.db, 'users', this.uid)).catch(() => null);
       this.gid = me && me.exists() ? me.data().gid || null : null;
     }
     if (this.gid) {
-      const m = await fs.getDoc(fs.doc(this.db, 'groups', this.gid, 'members', this.uid)).catch(() => null);
-      if (!m || !m.exists()) this.gid = null;
+      // só esquece o grupo se o servidor confirmar que já não faz parte dele, e não por falta de rede
+      try { const m = await fs.getDoc(ref()); if (!m.exists() && !m.metadata.fromCache) this.gid = null; }
+      catch (e) { if (e.code === 'permission-denied') this.gid = null; }
     }
     if (this.gid) localStorage.setItem(GKEY, this.gid); else localStorage.removeItem(GKEY);
     return this.gid;
@@ -169,10 +178,18 @@ class FirebaseStore {
       if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return 'CANCEL';
       throw new Error('Não foi possível entrar com a conta Google (' + (e.code || e.message) + ').');
     }
-    return this._entrou();
+    return this._entrou(true);
   }
   async logout() { localStorage.removeItem(GKEY); await this.auth.signOut(this.a); location.reload(); }
   _guardarGrupo() { return this.fs.setDoc(this.fs.doc(this.db, 'users', this.uid), { gid: this.gid, email: this.user.email }, { merge: true }); }
+  // Escritas: o Firestore aplica-as logo na cópia local e envia-as quando houver rede, mas a promessa só
+  // termina quando o servidor responde. Esperamos só um instante, para os ecrãs não ficarem presos sem rede.
+  // Se o servidor recusar mais tarde, avisa por aoFalhar.
+  _grava(p) {
+    let seguiu = false;
+    p.catch(e => { if (seguiu && this.aoFalhar) this.aoFalhar(e); });
+    return Promise.race([p, new Promise(r => setTimeout(() => { seguiu = true; r(); }, 250))]);
+  }
   _g(...p) { return this.fs.doc(this.db, 'groups', this.gid, ...p); }
   _c(...p) { return this.fs.collection(this.db, 'groups', this.gid, ...p); }
 
@@ -207,16 +224,27 @@ class FirebaseStore {
     return this.gid;
   }
   async joinGroup(code, meuNome) {
-    const { doc, getDoc, setDoc, getDocs, collection } = this.fs;
+    const { doc, getDoc, setDoc } = this.fs;
     code = code.trim().toUpperCase().replace(/\s+/g, '');
     const c = await getDoc(doc(this.db, 'codes', code)).catch(() => null);
     if (!c || !c.exists()) throw new Error('Código não encontrado. Confirma com quem te convidou.');
     this.gid = c.data().gid;
-    const used = (await getDocs(collection(this.db, 'groups', this.gid, 'members')).catch(() => ({ docs: [] }))).docs.length;
-    await setDoc(this._g('members', this.uid), { name: meuNome, color: CORES[used % CORES.length], code, joinedAt: Date.now() });
+    // antes de entrar não se pode ver as cores dos outros: começa com uma qualquer e acertarCor() resolve repetidas
+    const cor = CORES[1 + Math.floor(Math.random() * (CORES.length - 1))];
+    await setDoc(this._g('members', this.uid), { name: meuNome, color: cor, code, joinedAt: Date.now() });
     await this._guardarGrupo();
     localStorage.setItem(GKEY, this.gid);
     return this.gid;
+  }
+  // Se a minha cor for igual à de alguém que entrou antes, passo para uma livre
+  async acertarCor(ms) {
+    const eu = ms.find(m => m.uid === this.uid);
+    const antes = (m) => (m.joinedAt || 0) < (eu.joinedAt || 0) || ((m.joinedAt || 0) === (eu.joinedAt || 0) && m.uid < eu.uid);
+    if (!eu || (this._tentCor || 0) >= 3 || !ms.some(m => m.uid !== eu.uid && m.color === eu.color && antes(m))) return;
+    const livre = CORES.find(c => !ms.some(m => m.color === c));
+    if (!livre) return;
+    this._tentCor = (this._tentCor || 0) + 1;
+    await this.fs.updateDoc(this._g('members', this.uid), { color: livre }).catch(() => {});
   }
   async leaveGroup() {
     await this.fs.deleteDoc(this._g('members', this.uid)).catch(() => {});
@@ -269,32 +297,32 @@ class FirebaseStore {
     const src = (lists || []).find(l => l.id === copyFrom);
     if (src) for (const pid of Object.keys(src.items || {})) items[pid] = { q: 0, d: false, by: null, at: Date.now() };
     const ref = doc(this._c('lists'));
-    await setDoc(ref, { name, createdAt: Date.now(), createdBy: this.uid, items });
+    await this._grava(setDoc(ref, { name, createdAt: Date.now(), createdBy: this.uid, items }));
     return ref.id;
   }
-  async renameList(id, name) { await this.fs.updateDoc(this._g('lists', id), { name }); }
-  async deleteList(id) { await this.fs.deleteDoc(this._g('lists', id)); }
+  async renameList(id, name) { await this._grava(this.fs.updateDoc(this._g('lists', id), { name })); }
+  async deleteList(id) { await this._grava(this.fs.deleteDoc(this._g('lists', id))); }
   async addItems(lid, pids, q = 1) {
     const upd = {};
     for (const pid of pids) upd[`items.${pid}`] = { q, d: false, by: null, add: this.uid || null, at: Date.now() };
-    await this.fs.updateDoc(this._g('lists', lid), upd);
+    await this._grava(this.fs.updateDoc(this._g('lists', lid), upd));
   }
-  async setQty(lid, pid, q) { await this.fs.updateDoc(this._g('lists', lid), { [`items.${pid}.q`]: q }); }
+  async setQty(lid, pid, q) { await this._grava(this.fs.updateDoc(this._g('lists', lid), { [`items.${pid}.q`]: q })); }
   async setDone(lid, pid, d, extra = {}) {
     const { updateDoc, increment } = this.fs;
     const upd = { [`items.${pid}.d`]: d, [`items.${pid}.by`]: d ? this.uid : null };
     for (const [k, v] of Object.entries(extra)) upd[`items.${pid}.${k}`] = v;
-    await updateDoc(this._g('lists', lid), upd);
+    await this._grava(updateDoc(this._g('lists', lid), upd));
     updateDoc(this._g('products', pid), { count: increment(d ? 1 : -1) }).catch(() => {});
   }
   async setItem(lid, pid, campos) {
     const upd = {}; for (const [k, v] of Object.entries(campos)) upd[`items.${pid}.${k}`] = v;
-    await this.fs.updateDoc(this._g('lists', lid), upd);
+    await this._grava(this.fs.updateDoc(this._g('lists', lid), upd));
   }
-  async removeItem(lid, pid) { await this.fs.updateDoc(this._g('lists', lid), { [`items.${pid}`]: this.fs.deleteField() }); }
-  async addProduct(p) { const ref = this.fs.doc(this._c('products')); await this.fs.setDoc(ref, { count: 0, ...p }); return ref.id; }
-  async updateProduct(id, p) { await this.fs.updateDoc(this._g('products', id), p); }
-  async deleteProduct(id) { await this.fs.deleteDoc(this._g('products', id)); }
+  async removeItem(lid, pid) { await this._grava(this.fs.updateDoc(this._g('lists', lid), { [`items.${pid}`]: this.fs.deleteField() })); }
+  async addProduct(p) { const ref = this.fs.doc(this._c('products')); await this._grava(this.fs.setDoc(ref, { count: 0, ...p })); return ref.id; }
+  async updateProduct(id, p) { await this._grava(this.fs.updateDoc(this._g('products', id), p)); }
+  async deleteProduct(id) { await this._grava(this.fs.deleteDoc(this._g('products', id))); }
 }
 
 export function makeStore() { return firebaseConfig ? new FirebaseStore() : new LocalStore(); }

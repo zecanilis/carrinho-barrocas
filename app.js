@@ -74,7 +74,7 @@ async function start() {
 function ligar() {
   S.linked = true;
   unsub.forEach(f => f()); unsub = [];
-  unsub.push(store.subscribeGroup(g => { S.group = g; S.ready.g = true; if (g && g.members.length && !g.members.some(m => m.uid === store.uid) && !store.demo) { toast('Já não fazes parte deste grupo.'); store.leaveGroup(); } render(true); }));
+  unsub.push(store.subscribeGroup(g => { S.group = g; S.ready.g = true; if (g && g.members.length && !g.members.some(m => m.uid === store.uid) && !store.demo) { toast('Já não fazes parte deste grupo.'); store.leaveGroup(); } else if (g) store.acertarCor(g.members); render(true); }));
   unsub.push(store.subscribeProducts(ps => { S.products = Object.fromEntries(ps.map(p => [p.id, p])); S.ready.p = true; render(true); }));
   unsub.push(store.subscribeLists(ls => { S.lists = ls.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); S.ready.l = true; render(true); }));
 }
@@ -188,7 +188,7 @@ function vEntrar(code) {
   ${store.demo ? '' : `<details class="card"><summary><b>Criar um grupo novo</b></summary>
     <form class="stack" data-form="criar" style="margin-top:12px">
       <label class="field">Nome do grupo<input name="grupo" required value="Condomínio Barrocas"></label>
-      <p class="muted small">Começa com os 153 produtos das faturas do Pingo Doce. Usa o nome que escreveste acima.</p>
+      <p class="muted small">Começa com uma base de ${SEED.length} produtos. Usa o nome que escreveste acima.</p>
       <button class="btn ghost" type="submit">Criar grupo</button>
     </form></details>`}
   ${dicaInstalar(true)}
@@ -328,7 +328,7 @@ function dadosGastos() {
     const o = M[m] || (M[m] = { gasto: 0, previsto: 0, lists: [], sec: {}, prod: {} });
     let lg = 0, lp = 0;
     for (const [pid, it] of Object.entries(l.items || {})) {
-      const p = S.products[pid]; if (!p) continue;
+      const p = S.products[pid] || (it.gn ? { name: it.gn, section: it.gs, unit: it.gu, price: it.pp } : null); if (!p) continue;
       const v = (it.q || 0) * pu(it, p);
       lp += v; if (!it.d || !v) continue;
       lg += v;
@@ -435,12 +435,23 @@ function listaProdutos() {
   return out || '<div class="empty"><b>Nada encontrado.</b></div>';
 }
 
+// Apagar da base: o que já foi comprado guarda na lista o nome, a secção e o preço, para os Gastos dos meses anteriores não mudarem
+async function apagarProdutos(ps) {
+  const guardar = [];
+  for (const p of ps) for (const l of S.lists) {
+    const it = l.items?.[p.id];
+    if (it?.d) guardar.push(store.setItem(l.id, p.id, { pp: pu(it, p), gn: p.name, gs: p.section, gu: p.unit }));
+  }
+  await Promise.all(guardar);
+  await Promise.all(ps.map(p => store.deleteProduct(p.id)));
+}
+
 // ------------------------------------------------------------------ exportar / importar base
 function menuProdutos() {
   abrirSheet(`<div class="stack"><h2>Base de produtos</h2>
     <button class="mitem" data-act="exportar-csv">${ic('down')}<span>Exportar para Excel<small class="muted"> · ficheiro CSV</small></span></button>
     <button class="mitem" data-act="importar-csv">${ic('up')}<span>Importar ficheiro</span></button>
-    <p class="small muted">Exporta, muda preços ou nomes no Excel e importa de volta. Linhas novas sem código criam produtos. Importar nunca apaga nada.</p></div>`);
+    <p class="small muted">Exporta, muda preços ou nomes no Excel e importa de volta. Linhas novas sem código criam produtos. Ao importar, o modo <b>Adicional</b> não apaga nada. O modo <b>Completa</b> apaga os produtos que não estão no ficheiro.</p></div>`);
 }
 const csvCel = (v) => { v = String(v ?? ''); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function exportarCSV() {
@@ -522,12 +533,11 @@ function sheetImport(res) {
 async function aplicarImport() {
   const r = importPend; if (!r) return;
   const del = r.modo === 'completa' ? (r.apagar || []) : [];
-  if (del.length && !(await confirmar({ titulo: 'Importação completa', texto: `Vão ser apagados ${del.length} ${del.length === 1 ? 'produto' : 'produtos'} que não estão no ficheiro. Também saem das listas.`, botao: 'Apagar e importar' }))) { sheetImport(r); return; }
+  if (del.length && !(await confirmar({ titulo: 'Importação completa', texto: `Vão ser apagados ${del.length} ${del.length === 1 ? 'produto' : 'produtos'} que não estão no ficheiro. Também saem das listas. O que já foi comprado continua a contar em Gastos.`, botao: 'Apagar e importar' }))) { sheetImport(r); return; }
   importPend = null;
   fecharSheet(); toast('A importar…');
-  for (const p of del) await store.deleteProduct(p.id);
-  for (const { p, d } of r.alt) await store.updateProduct(p.id, d);
-  for (const n of r.novos) await store.addProduct(n);
+  await apagarProdutos(del);
+  await Promise.all([...r.alt.map(({ p, d }) => store.updateProduct(p.id, d)), ...r.novos.map(n => store.addProduct(n))]);
   toast(`Base atualizada: ${r.alt.length} alterados, ${r.novos.length} novos${del.length ? `, ${del.length} apagados` : ''}.`);
 }
 function escolherFicheiro() {
@@ -675,6 +685,7 @@ function toast(msg, acao, fn, ms = 2800) {
 }
 const toastAcao = (msg, acao, fn) => toast(msg, acao, fn, 5000);
 const falhou = (e) => { console.error(e); toast('Não foi possível guardar. Tenta outra vez.'); };
+store.aoFalhar = falhou;
 
 // ------------------------------------------------------------------ eventos
 document.addEventListener('click', async (e) => {
@@ -713,7 +724,7 @@ document.addEventListener('click', async (e) => {
       case 'sel': { ui.sel.has(pid) ? ui.sel.delete(pid) : ui.sel.add(pid); const on = ui.sel.has(pid); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.querySelector('.tick').outerHTML = `<span class="tick ${on ? 'on acc' : ''} sm">${on ? ic('check', 18) : ''}</span>`; const ab = $('[data-act=adicionar]'); ab.disabled = !ui.sel.size; $('#addlbl').textContent = lblAdd(); break; }
       case 'adicionar': { const n = ui.sel.size; await store.addItems(id, [...ui.sel], 1); ui.sel.clear(); ir(`#/lista/${id}`); toast(`${n} produto${n > 1 ? 's' : ''} adicionado${n > 1 ? 's' : ''}.`); break; }
       case 'apagar-produto': { const p = S.products[pid];
-        if (await confirmar({ titulo: 'Apagar produto?', texto: `<b>${esc(p.name)}</b> sai da base de produtos e deixa de aparecer nas listas.` })) { await store.deleteProduct(pid); toast('Produto apagado.'); } else fecharSwipes(); break; }
+        if (await confirmar({ titulo: 'Apagar produto?', texto: `<b>${esc(p.name)}</b> sai da base de produtos e deixa de aparecer nas listas. O que já foi comprado continua a contar em Gastos.` })) { await apagarProdutos([p]); toast('Produto apagado.'); } else fecharSwipes(); break; }
       case 'convite': { const txt = `Junta-te ao ${S.group.name} no Carrinho Barrocas 🛒\nCódigo: ${S.group.code}`; try { if (navigator.share) await navigator.share({ title: 'Carrinho Barrocas', text: txt, url: linkConvite() }); else { await navigator.clipboard.writeText(`${txt}\n${linkConvite()}`); toast('Convite copiado.'); } } catch { } break; }
       case 'novo-codigo': if (await confirmar({ titulo: 'Gerar código novo?', texto: 'O código atual deixa de funcionar para quem ainda não entrou. Quem já está no grupo continua.', botao: 'Gerar' })) { await store.newCode(); toast('Código novo criado.'); } break;
       case 'tirar-membro': { const m = membro(b.dataset.uid);
